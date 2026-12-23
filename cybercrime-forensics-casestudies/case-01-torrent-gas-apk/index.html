@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html data-theme="light" data-bs-theme="light" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Android Malware Forensics Report — Fake "Torrent Gas Bill" Scam APK</title>
+  <meta name="description" content="Static reverse-engineering and cybercrime forensic analysis of a 4-layer packed Android banking & UPI scam APK disguised as Torrent Gas Bill Update." />
+
+  <!-- Bootstrap 5.3 CSS & Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --bg-card: #0f172a;
+      --bg-card-2: #131f38;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --accent-cyan: #22d3ee;
+      --accent-blue: #3b82f6;
+      --accent-red: #f43f5e;
+      --accent-amber: #f59e0b;
+      --accent-green: #10b981;
+      --accent-purple: #a855f7;
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(34, 211, 238, 0.08), transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(244, 63, 94, 0.08), transparent 35%),
+        linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+    }
+
+    /* Navbar */
+    .glass-nav {
+      background: rgba(7, 11, 20, 0.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-red);
+      box-shadow: 0 0 12px var(--accent-red);
+      animation: pulse-glow 1.6s infinite;
+      display: inline-block;
+    }
+
+    /* Cards & Surfaces */
+    .forensic-card {
+      background: linear-gradient(160deg, rgba(15, 23, 42, 0.95), rgba(19, 31, 56, 0.88));
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .forensic-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(34, 211, 238, 0.35);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    .section-tag {
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(244, 63, 94, 0.12);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 1.15rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-box::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.08), transparent);
+      transform: translateX(-100%);
+      animation: shimmer 4s infinite;
+    }
+
+    /* Animated Attack Chain Flow */
+    .flow-stage {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 1rem;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.3s ease;
+      height: 100%;
+    }
+
+    .flow-stage.active {
+      border-color: var(--accent-cyan);
+      background: rgba(34, 211, 238, 0.08);
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.22);
+      transform: scale(1.02);
+    }
+
+    .flow-stage.danger-active {
+      border-color: var(--accent-red);
+      background: rgba(244, 63, 94, 0.09);
+      box-shadow: 0 0 24px rgba(244, 63, 94, 0.25);
+    }
+
+    .stage-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.85rem;
+      background: rgba(59, 130, 246, 0.18);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+
+    .flow-stage.active .stage-num {
+      background: var(--accent-cyan);
+      color: #070b14;
+    }
+
+    /* Live Data Packet Track */
+    .packet-track {
+      height: 6px;
+      background: rgba(148, 163, 184, 0.14);
+      border-radius: 999px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .packet-runner {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      width: 90px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--accent-cyan), var(--accent-red));
+      animation: packet-flow 2.2s linear infinite;
+    }
+
+    .packet-runner.paused {
+      animation-play-state: paused;
+    }
+
+    /* Interactive 4-Layer Peeler */
+    .onion-layer {
+      border-radius: 14px;
+      padding: 1rem 1.25rem;
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.85);
+      transition: all 0.4s ease;
+      position: relative;
+    }
+
+    .onion-layer.peeled {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .onion-layer.locked {
+      opacity: 0.55;
+      filter: grayscale(0.3);
+    }
+
+    .onion-layer.current {
+      border-color: var(--accent-amber);
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.18);
+    }
+
+    /* Live Phone + Background C2 Simulator */
+    .phone-frame {
+      background: #0b1220;
+      border: 2px solid #293548;
+      border-radius: 28px;
+      padding: 14px;
+      max-width: 340px;
+      margin: 0 auto;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.6);
+      position: relative;
+    }
+
+    .phone-notch {
+      width: 90px;
+      height: 16px;
+      background: #1e293b;
+      border-radius: 0 0 12px 12px;
+      margin: -14px auto 12px auto;
+    }
+
+    .phone-screen {
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 18px;
+      padding: 14px;
+      min-height: 360px;
+      font-size: 0.86rem;
+    }
+
+    .terminal-box {
+      background: #030712;
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      border-radius: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      min-height: 360px;
+      max-height: 410px;
+      overflow-y: auto;
+      padding: 14px;
+    }
+
+    .log-line {
+      animation: fadeSlideIn 0.35s ease forwards;
+      margin-bottom: 6px;
+      line-height: 1.45;
+    }
+
+    .code-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(34, 211, 238, 0.1);
+      color: var(--accent-cyan);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.82em;
+      border: 1px solid rgba(34, 211, 238, 0.2);
+      word-break: break-all;
+    }
+
+    .ioc-table th {
+      background: rgba(15, 23, 42, 0.95);
+      color: var(--accent-cyan);
+      border-color: var(--border-subtle);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .ioc-table td {
+      background: rgba(15, 23, 42, 0.55);
+      color: var(--text-main);
+      border-color: var(--border-subtle);
+      vertical-align: middle;
+      font-size: 0.9rem;
+    }
+
+    /* Scroll reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(22px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Radar ping */
+    .radar-ring {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      position: relative;
+      display: inline-block;
+    }
+
+    .radar-ring::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 2px solid var(--accent-green);
+      animation: radar 1.6s infinite;
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+
+    @keyframes shimmer {
+      100% { transform: translateX(100%); }
+    }
+
+    @keyframes packet-flow {
+      0% { left: -90px; }
+      100% { left: 100%; }
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes radar {
+      0% { transform: scale(0.7); opacity: 0.9; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+
+    @media print {
+      body { background: #fff !important; color: #111 !important; }
+      .forensic-card, .stat-box { background: #fff !important; border: 1px solid #ccc !important; color: #111 !important; }
+      .no-print { display: none !important; }
+    }
+
+[data-theme=light]{--bg-dark:#f3f6ff;--bg-card:#fff;--bg-card-2:#eef2ff;--border-subtle:rgba(60,72,140,.18);--accent-cyan:#4338ca;--text-main:#1e2448;--text-muted:#545b7e}
+[data-theme=light] body{background-image:radial-gradient(circle at 10% 5%,rgba(99,102,241,.16),transparent 35%),radial-gradient(circle at 90% 15%,rgba(244,114,182,.16),transparent 35%)}
+[data-theme=light] .glass-nav{background:rgba(255,255,255,.9)}
+[data-theme=light] :is(.forensic-card,.stat-box,.flow-stage,.onion-layer,.ioc-table td){background:#fff}
+[data-theme=light] .ioc-table th{background:#eef2ff}
+[data-theme=light] .flow-stage.active{background:#eef2ff}
+[data-theme=light] .flow-stage.danger-active{background:#fff1f2}
+[data-theme=light] .onion-layer.peeled{background:#ecfdf5}
+[data-theme=light] .flow-stage.active .stage-num{color:#fff}
+[data-theme=light] .text-white:not(.btn,.badge,.terminal-box *,.bg-danger,.bg-primary){color:#171c3d!important}
+[data-theme=light] .text-info:not(.terminal-box *){color:#4338ca!important}
+[data-theme=light] .text-warning:not(.terminal-box *){color:#a14d00!important}
+[data-theme=light] .text-secondary:not(.terminal-box *){color:#545b7e!important}
+[data-theme=light] .hero-badge{color:#be123c}
+[data-theme=light] .btn-outline-light{color:#1e2448;border-color:#1e2448}
+[data-theme=light] .btn-outline-light:hover{background:#1e2448;color:#fff}
+[data-theme=light] .btn-outline-info{color:#4338ca;border-color:#4338ca}
+[data-theme=light] .btn-outline-info:hover{background:#4338ca;color:#fff}
+[data-theme=light] .btn-info{background:#4338ca;border-color:#4338ca;color:#fff}
+[data-theme=light] .terminal-box{color:#e2e8f0}
+[data-theme=light] .phone-frame{box-shadow:0 20px 40px rgba(50,60,120,.25)}
+.choice{display:block;width:100%;text-align:left;margin-top:8px}
+#sBar{height:8px;background:var(--accent-red);border-radius:9px;transition:width .3s}
+#sLoss{font-size:2rem;font-weight:800;color:var(--accent-red)}
+  </style>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-dark glass-nav sticky-top no-print">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="#">
+        <span class="brand-dot"></span>
+        <span>CyberForensics Case Study</span>
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navMenu">
+        <ul class="navbar-nav ms-auto gap-lg-2 align-items-lg-center">
+          <li class="nav-item"><a class="nav-link" href="../">All Cases</a></li><li class="nav-item"><a class="nav-link" href="#story">The Story</a></li><li class="nav-item"><a class="nav-link" href="#video-walkthrough">Video Demo</a></li><li class="nav-item"><a class="nav-link" href="#overview">What Is It?</a></li>
+          <li class="nav-item"><a class="nav-link" href="#attack-flow">Scam Flow</a></li>
+          <li class="nav-item"><a class="nav-link" href="#simulator">Live Simulation</a></li>
+          <li class="nav-item"><a class="nav-link" href="#forensics">How We Unpacked It</a></li>
+          <li class="nav-item"><a class="nav-link" href="#iocs">Extracted IOCs</a></li>
+          <li class="nav-item"><a class="nav-link" href="#le">Police Requests</a></li><li class="nav-item"><a class="nav-link" href="#protect">Stay Safe</a></li>
+          <li class="nav-item ms-lg-2">
+            <button id="themeBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3 me-1"></button><button id="langToggleBtn" class="btn btn-sm btn-outline-info rounded-pill px-3">
+              <i class="bi bi-translate me-1"></i>Simple Hinglish Mode
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="py-5 border-bottom border-secondary border-opacity-25">
+    <div class="container py-lg-3">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+          <div class="hero-badge mb-3">
+            <i class="bi bi-shield-exclamation"></i>
+            <span>Public Awareness &amp; Static Malware Forensics Report</span>
+          </div>
+          <h1 class="display-5 fw-bold text-white mb-3">
+            Inside the Fake <span class="text-info">"Torrent Gas Bill"</span> Android Scam APK
+          </h1>
+          <p class="lead text-secondary mb-4" id="heroLead">
+            How scammers trick victims with a fake ₹13 utility bill update on WhatsApp/Telegram, bypass Android security checks, steal card/UPI/banking credentials + live OTPs, and drain bank accounts — analyzed <strong class="text-white">100% statically without executing the malware</strong>.
+          </p>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="#simulator" class="btn btn-info fw-semibold px-4 rounded-pill">
+              <i class="bi bi-play-circle-fill me-2"></i>Watch Live Attack Simulation
+            </a>
+            <a href="#forensics" class="btn btn-outline-light px-4 rounded-pill">
+              <i class="bi bi-layers me-2"></i>Explore 4-Layer Decompilation
+            </a>
+            <button onclick="window.print()" class="btn btn-outline-secondary px-3 rounded-pill no-print">
+              <i class="bi bi-printer me-1"></i>Print / Save PDF
+            </button>
+          </div>
+        </div>
+        <div class="col-lg-4">
+          <div class="forensic-card p-4">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+              <span class="section-tag">Evidence Metadata</span>
+              <span class="badge bg-danger bg-opacity-25 text-danger border border-danger border-opacity-50">HIGH SEVERITY</span>
+            </div>
+            <div class="small text-secondary mb-2">Sample Filename</div>
+            <div class="code-pill mb-3 d-block">Torrent Gas bill_build_27649766687c4b84.apk</div>
+            <div class="row g-2 small">
+              <div class="col-6">
+                <div class="text-secondary">Outer Package</div>
+                <div class="fw-semibold text-white">net.atlas.mobile.ui</div>
+              </div>
+              <div class="col-6">
+                <div class="text-secondary">Inner Payload</div>
+                <div class="fw-semibold text-white">qiibw4377.ocgzgmms</div>
+              </div>
+              <div class="col-6 mt-2">
+                <div class="text-secondary">Campaign ID</div>
+                <div class="fw-semibold text-warning">bill_130</div>
+              </div>
+              <div class="col-6 mt-2">
+                <div class="text-secondary">Analysis Type</div>
+                <div class="fw-semibold text-success">100% Static (Safe)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Animated Stat Counters -->
+      <div class="row g-3 mt-4">
+        <div class="col-6 col-md-3">
+          <div class="stat-box">
+            <div class="text-secondary small">Encryption / Packing Layers</div>
+            <div class="h2 fw-bold text-info mb-0 counter" data-target="4">0</div>
+            <div class="small text-secondary">Anti-AV &amp; Anti-Analysis</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="stat-box">
+            <div class="text-secondary small">Fake Phishing Screens</div>
+            <div class="h2 fw-bold text-danger mb-0 counter" data-target="12">0</div>
+            <div class="small text-secondary">Card, UPI, ATM, Grid, OTP</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="stat-box">
+            <div class="text-secondary small">Hardcoded Telegram Bots</div>
+            <div class="h2 fw-bold text-warning mb-0 counter" data-target="4">0</div>
+            <div class="small text-secondary">Separate OTP &amp; Card Channels</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="stat-box">
+            <div class="text-secondary small">Security Apps Blacklisted</div>
+            <div class="h2 fw-bold text-success mb-0 counter" data-target="30">0</div>
+            <div class="small text-secondary">Play Protect &amp; AV Blocked</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+<div class="container py-3"><div class="forensic-card p-3 d-flex flex-wrap gap-3 align-items-center justify-content-between">
+<div><strong>Investigated by Deepak Kumar</strong><div class="small text-secondary">23 December 2026</div></div><div><a class="btn btn-sm btn-outline-secondary rounded-pill px-3" href="../"><i class="bi bi-collection me-1"></i>All Case Studies</a> <a class="btn btn-sm btn-primary rounded-pill px-3" href="https://garud13.github.io/" target="_blank" rel="noopener"><i class="bi bi-briefcase me-1"></i>Portfolio</a> <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="https://www.linkedin.com/in/garud13/" target="_blank" rel="noopener"><i class="bi bi-linkedin me-1"></i>LinkedIn</a></div></div></div>
+<section id="video-walkthrough" class="py-4">
+  <div class="container" style="max-width: 920px;">
+    <div class="forensic-card p-3 p-md-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <span class="section-tag">Case Recording / Live Walkthrough</span>
+          <h3 class="h5 fw-bold text-white mt-1 mb-0"><i class="bi bi-camera-video-fill text-danger me-2"></i>Static Forensics &amp; Code Walkthrough Video</h3>
+        </div>
+        <a href="demo.mp4" download class="btn btn-sm btn-outline-info rounded-pill px-3 no-print"><i class="bi bi-download me-1"></i>Download MP4</a>
+      </div>
+      <div class="rounded-4 overflow-hidden border border-secondary border-opacity-25 bg-black">
+        <video controls preload="metadata" playsinline class="w-100 d-block" style="max-height: 520px;">
+          <source src="demo.mp4" type="video/mp4" />
+          Your browser does not support HTML5 video. <a href="demo.mp4">Download the video here</a>.
+        </video>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="story" class="py-5"><div class="container" style="max-width:820px">
+<h2 class="fw-bold">The ₹13 call that cost ₹7 lakh</h2>
+<p class="text-secondary">A real case, told step by step. The victim’s identity is not shared.</p>
+<div class="mb-3"><button class="btn btn-sm btn-outline-info" id="sLang">Read in English</button></div>
+<div class="forensic-card p-4">
+<div class="mb-3" style="background:var(--border-subtle);border-radius:9px"><div id="sBar"></div></div>
+<div class="small text-secondary" id="sCount"></div><h3 class="h4 mt-1" id="sTitle"></h3><p id="sText" aria-live="polite"></p>
+<div id="sQuiz"></div><div id="sLoss"></div>
+<div class="d-flex justify-content-between mt-3"><button class="btn btn-outline-secondary" id="sPrev">Back</button><button class="btn btn-primary" id="sNext">Next</button></div>
+</div></div></section>
+
+
+  <!-- Section 1: Plain-Language Overview -->
+  <section id="overview" class="py-5">
+    <div class="container">
+      <div class="mb-4 reveal">
+        <span class="section-tag">01 / Plain-Language Breakdown</span>
+        <h2 class="fw-bold text-white mt-1">What Is This APK &amp; Why Is It Dangerous?</h2>
+      </div>
+      <div class="row g-4">
+        <div class="col-lg-6 reveal">
+          <div class="forensic-card p-4 h-100">
+            <h5 class="text-white fw-bold mb-3">
+              <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>The Trap (In Simple Words)
+            </h5>
+            <p class="text-secondary" id="overviewSimpleText">
+              Scammers send an APK file on WhatsApp or Telegram pretending to be a <strong>"Torrent Gas Bill Update"</strong> app (saying your gas connection will be disconnected unless you update your bill or pay a tiny <strong>₹13.00</strong> service fee).
+            </p>
+            <p class="text-secondary mb-0">
+              In reality, it is a <strong>trojanized dropper</strong>. The first app shows a fake <em>Google Play "Update Available"</em> screen to install a hidden second malicious app, blocks Google Play Protect using a fake local VPN, records every keystroke as you type your bank/card/UPI details, and silently forwards all your <strong>SMS OTPs, Gmail alerts, and phone calls</strong> directly to the scammer's Telegram and cloud database.
+            </p>
+          </div>
+        </div>
+        <div class="col-lg-6 reveal">
+          <div class="forensic-card p-4 h-100">
+            <h5 class="text-white fw-bold mb-3">
+              <i class="bi bi-cpu-fill text-info me-2"></i>What It Does Silently in the Background
+            </h5>
+            <ul class="list-unstyled text-secondary mb-0 d-grid gap-2">
+              <li><i class="bi bi-check2-circle text-danger me-2"></i><strong>Live Keylogger:</strong> Sends every letter you type in forms before you even press Submit (<span class="code-pill">live-forms</span>).</li>
+              <li><i class="bi bi-check2-circle text-danger me-2"></i><strong>SMS &amp; OTP Stealer:</strong> Intercepts all incoming &amp; outgoing SMS; uses regex to isolate 4–6 digit OTPs and pushes them instantly to Telegram.</li>
+              <li><i class="bi bi-check2-circle text-danger me-2"></i><strong>Gmail Notification Reader:</strong> Watches <span class="code-pill">com.google.android.gm</span> notifications to steal email OTPs and bank alerts.</li>
+              <li><i class="bi bi-check2-circle text-danger me-2"></i><strong>Remote Call &amp; SMS Hijack:</strong> Via Firebase Cloud Messaging, scammers can silently dial <span class="code-pill">*21*&lt;number&gt;#</span> (call forwarding) or send SMS from the victim's SIM.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: Animated Attack Chain -->
+  <section id="attack-flow" class="py-5 border-top border-secondary border-opacity-25">
+    <div class="container">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal">
+        <div>
+          <span class="section-tag">02 / Social Engineering &amp; Kill Chain</span>
+          <h2 class="fw-bold text-white mt-1 mb-0">Animated End-to-End Attack Flow</h2>
+        </div>
+        <div class="d-flex gap-2 no-print">
+          <button id="flowToggleBtn" class="btn btn-sm btn-info fw-semibold rounded-pill px-3">
+            <i class="bi bi-pause-fill me-1"></i>Pause Animation
+          </button>
+          <button id="flowNextBtn" class="btn btn-sm btn-outline-light rounded-pill px-3">
+            Next Step <i class="bi bi-arrow-right ms-1"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Moving Data Packet Bar -->
+      <div class="packet-track mb-4">
+        <div id="packetRunner" class="packet-runner"></div>
+      </div>
+
+      <div class="row g-3" id="flowCards">
+        <div class="col-md-4 col-lg-2">
+          <div class="flow-stage active" data-step="0">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="stage-num">1</span>
+              <i class="bi bi-whatsapp text-success fs-5"></i>
+            </div>
+            <h6 class="text-white fw-bold">Social Engineering Lure</h6>
+            <p class="small text-secondary mb-0">Victim receives fake Torrent Gas APK via WhatsApp/Telegram to "avoid disconnection".</p>
+          </div>
+        </div>
+        <div class="col-md-4 col-lg-2">
+          <div class="flow-stage" data-step="1">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="stage-num">2</span>
+              <i class="bi bi-google-play text-info fs-5"></i>
+            </div>
+            <h6 class="text-white fw-bold">Fake Play Update &amp; VPN</h6>
+            <p class="small text-secondary mb-0">Shows fake Play Store page; starts Blackhole VPN blocking Google Play Protect &amp; AVs.</p>
+          </div>
+        </div>
+        <div class="col-md-4 col-lg-2">
+          <div class="flow-stage" data-step="2">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="stage-num">3</span>
+              <i class="bi bi-unlock-fill text-warning fs-5"></i>
+            </div>
+            <h6 class="text-white fw-bold">Restricted Bypass</h6>
+            <p class="small text-secondary mb-0">Guides victim to tap 3 dots &rarr; "Allow restricted settings" and grant SMS/Notification access.</p>
+          </div>
+        </div>
+        <div class="col-md-4 col-lg-2">
+          <div class="flow-stage" data-step="3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="stage-num">4</span>
+              <i class="bi bi-credit-card-2-front text-danger fs-5"></i>
+            </div>
+            <h6 class="text-white fw-bold">₹13 Trap + Keylogger</h6>
+            <p class="small text-secondary mb-0">Asks ₹13.00 fee; steals Card, CVV, NetBanking, UPI/ATM PIN, ICICI Grid in real time.</p>
+          </div>
+        </div>
+        <div class="col-md-4 col-lg-2">
+          <div class="flow-stage" data-step="4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="stage-num">5</span>
+              <i class="bi bi-chat-dots-fill text-danger fs-5"></i>
+            </div>
+            <h6 class="text-white fw-bold">Silent OTP &amp; Call Theft</h6>
+            <p class="small text-secondary mb-0">Background service steals SMS OTPs, Gmail alerts, and can enable <span class="code-pill">*21*</span> call forwarding.</p>
+          </div>
+        </div>
+        <div class="col-md-4 col-lg-2">
+          <div class="flow-stage" data-step="5">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="stage-num">6</span>
+              <i class="bi bi-telegram text-info fs-5"></i>
+            </div>
+            <h6 class="text-white fw-bold">C2 Exfiltration</h6>
+            <p class="small text-secondary mb-0">All stolen data hits Supabase (<span class="code-pill">bill_130</span>) &amp; 4 Telegram bots (<span class="code-pill">7797951565</span>).</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Stage Detail Banner -->
+      <div id="flowDetailBox" class="forensic-card p-3 mt-3 border-info border-opacity-50">
+        <div class="d-flex align-items-center gap-2 text-info fw-semibold mb-1">
+          <span class="radar-ring"></span>
+          <span id="flowDetailTitle">Stage 1: Social Engineering Lure</span>
+        </div>
+        <p id="flowDetailText" class="mb-0 small text-secondary">
+          The attacker creates urgency ("Torrent Gas bill not updated / supply disconnection"). Because the APK is sideloaded outside Google Play, the outer APK hides behind a 56.8 MB padded manifest and public AOSP test signature to slip past basic checks.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Live Animated Phone + Background Spyware Simulator -->
+  <section id="simulator" class="py-5 border-top border-secondary border-opacity-25">
+    <div class="container">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal">
+        <div>
+          <span class="section-tag">03 / Interactive Visual Demo</span>
+          <h2 class="fw-bold text-white mt-1 mb-0">What Victim Sees vs. What Happens in the Background</h2>
+        </div>
+        <div class="d-flex gap-2 no-print">
+          <button id="simPlayBtn" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
+            <i class="bi bi-play-fill me-1"></i>Restart Live Demo
+          </button>
+        </div>
+      </div>
+
+      <div class="row g-4 align-items-stretch">
+        <!-- Phone Mockup -->
+        <div class="col-lg-5 reveal">
+          <div class="phone-frame">
+            <div class="phone-notch"></div>
+            <div class="d-flex justify-content-between small text-secondary px-2 mb-2">
+              <span>9:42 PM</span>
+              <span><i class="bi bi-shield-slash text-danger me-1"></i>VPN Active</span>
+            </div>
+            <div class="phone-screen" id="simPhoneScreen">
+              <!-- Dynamic via JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Background Telemetry Terminal -->
+        <div class="col-lg-7 reveal">
+          <div class="forensic-card p-3 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+              <div class="d-flex align-items-center gap-2">
+                <span class="radar-ring"></span>
+                <span class="fw-semibold text-white small">Simulated Background Activity Monitor (Observed from Source Code)</span>
+              </div>
+              <span class="badge bg-info bg-opacity-25 text-info">Static Code Trace</span>
+            </div>
+            <div class="terminal-box flex-grow-1" id="simTerminal"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: 4-Layer Decompilation & Reverse Engineering -->
+  <section id="forensics" class="py-5 border-top border-secondary border-opacity-25">
+    <div class="container">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4 reveal">
+        <div>
+          <span class="section-tag">04 / Forensic Methodology</span>
+          <h2 class="fw-bold text-white mt-1 mb-0">How I Unpacked 4 Encrypted Layers Without Executing the APK</h2>
+        </div>
+        <div class="d-flex gap-2 no-print">
+          <button id="peelBtn" class="btn btn-sm btn-warning fw-semibold rounded-pill px-3">
+            <i class="bi bi-layers-half me-1"></i>Peel Next Layer
+          </button>
+          <button id="peelResetBtn" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Reset</button>
+        </div>
+      </div>
+
+      <div class="row g-3" id="onionLayers">
+        <div class="col-md-6">
+          <div class="onion-layer current" data-layer="0">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="badge bg-warning text-dark">Layer 1 — Outer Dropper</span>
+              <span class="layer-status small text-warning fw-semibold"><i class="bi bi-unlock"></i> Analyzing...</span>
+            </div>
+            <h6 class="text-white fw-bold">Anti-Analysis ZIP &amp; 56.8 MB XML Bomb</h6>
+            <p class="small text-secondary mb-2">
+              <code>unzip</code> failed because <span class="code-pill">DebugProbesKt.bin</span> had encryption flag <code>0x801</code>. <span class="code-pill">AndroidManifest.xml</span> was padded with junk chunks (<code>0xd334</code>, <code>0x874e</code>, <code>0x7fbc</code>) and decoy classes in <span class="code-pill">classes2.dex</span>.
+            </p>
+            <div class="small text-info"><i class="bi bi-terminal me-1"></i><strong>Forensic Action:</strong> Stripped malformed chunks in Python &amp; extracted <span class="code-pill">vault_payload_key</span> + decompiled <span class="code-pill">classes.dex</span> via JADX.</div>
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <div class="onion-layer locked" data-layer="1">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="badge bg-secondary">Layer 2 — Encrypted Asset Vault</span>
+              <span class="layer-status small text-secondary fw-semibold"><i class="bi bi-lock"></i> Locked</span>
+            </div>
+            <h6 class="text-white fw-bold">CRLX + SVLT XOR Stream (<span class="code-pill">assets/uplny20d.zip</span>)</h6>
+            <p class="small text-secondary mb-2">
+              Reversing <span class="code-pill">r/b.java</span> &amp; <span class="code-pill">r/a.java</span> revealed a 2-pass rolling XOR stream cipher (<span class="code-pill">CRLX</span> SHA-256 key derivation + <span class="code-pill">SVLT</span>) hiding a fake Google Play HTML page and <span class="code-pill">payload/p4po5.apk</span>.
+            </p>
+            <div class="small text-info"><i class="bi bi-terminal me-1"></i><strong>Forensic Action:</strong> Re-implemented the cipher in Python to extract <span class="code-pill">p4po5.apk</span> cleanly.</div>
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <div class="onion-layer locked" data-layer="2">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="badge bg-secondary">Layer 3 — Native Shell Packer</span>
+              <span class="layer-status small text-secondary fw-semibold"><i class="bi bi-lock"></i> Locked</span>
+            </div>
+            <h6 class="text-white fw-bold">dpt-shell &amp; RC4-Encrypted <span class="code-pill">.bitcode</span></h6>
+            <p class="small text-secondary mb-2">
+              <span class="code-pill">p4po5.apk</span> hid its loader inside an RC4-encrypted ELF section (<span class="code-pill">.bitcode</span>) of <span class="code-pill">lib830f622c2304076e.so</span> keyed by <span class="code-pill">DPT_UNKNOWN_DATA</span>, extracting an appended ZIP from <span class="code-pill">classes.dex</span>.
+            </p>
+            <div class="small text-info"><i class="bi bi-terminal me-1"></i><strong>Forensic Action:</strong> Disassembled <span class="code-pill">x86_64</span> ELF via <code>objdump</code>, decrypted <span class="code-pill">.bitcode</span> statically, and recovered <span class="code-pill">Mebuk.java</span>.</div>
+          </div>
+        </div>
+
+        <div class="col-md-6">
+          <div class="onion-layer locked" data-layer="3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="badge bg-secondary">Layer 4 — In-Memory DEX Payload</span>
+              <span class="layer-status small text-secondary fw-semibold"><i class="bi bi-lock"></i> Locked</span>
+            </div>
+            <h6 class="text-white fw-bold">HKDF + AES-GCM (<span class="code-pill">assets/data/shard_v2.dat</span>)</h6>
+            <p class="small text-secondary mb-2">
+              <span class="code-pill">Mebuk.java</span> uses LCG permutation + nibble-swapping + SHA-256 keystream + dual <span class="code-pill">AES/GCM/NoPadding</span> + zlib inflate to load a 3.84 MB DEX into <span class="code-pill">InMemoryDexClassLoader</span>.
+            </p>
+            <div class="small text-info"><i class="bi bi-terminal me-1"></i><strong>Forensic Action:</strong> Replicated <span class="code-pill">Mebuk.unpack()</span> in Python to recover <span class="code-pill">final_payload.dex</span> (<span class="code-pill">businessapp.customer.*</span>) &amp; all C2 IOCs.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Extracted IOCs -->
+  <section id="iocs" class="py-5 border-top border-secondary border-opacity-25">
+    <div class="container">
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3 reveal">
+        <div>
+          <span class="section-tag">05 / Threat Intelligence &amp; IOCs</span>
+          <h2 class="fw-bold text-white mt-1 mb-0">Extracted Servers, APIs &amp; Identifiers</h2>
+        </div>
+        <div class="col-md-4 no-print">
+          <input type="text" id="iocSearch" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Filter IOCs (e.g. supabase, telegram, hash)..." />
+        </div>
+      </div>
+
+      <div class="alert alert-info bg-info bg-opacity-10 border-info border-opacity-25 text-info small mb-3">
+        <i class="bi bi-shield-lock-fill me-2"></i>
+        <strong>Responsible Disclosure Note:</strong> Secret API/Bot token suffixes are masked for safe public portfolio sharing. Full unredacted evidence is intended only for law enforcement (<a href="https://cybercrime.gov.in" target="_blank" rel="noopener" class="text-white text-decoration-underline">cybercrime.gov.in</a> / 1930).
+      </div>
+
+      <div class="table-responsive forensic-card p-2 reveal">
+        <table class="table ioc-table table-hover mb-0" id="iocTable">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Indicator / Value</th>
+              <th>Role in Attack</th>
+              <th class="no-print">Copy</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge bg-danger">Outer APK SHA-256</span></td>
+              <td><span class="code-pill">13f784dcbb555193199caee396ecf37507614636c68928121d468384f7b5b73b</span></td>
+              <td>Torrent Gas bill_build_27649766687c4b84.apk (5.3 MB)</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="13f784dcbb555193199caee396ecf37507614636c68928121d468384f7b5b73b"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-danger">Stage 2 APK SHA-256</span></td>
+              <td><span class="code-pill">064f39f6b0b8c3c812416f0b43dbbfaf3edd6fdaae72f40b13eaee8c92745713</span></td>
+              <td>Dropped child APK (<span class="code-pill">p4po5.apk</span> / <span class="code-pill">qiibw4377.ocgzgmms</span>)</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="064f39f6b0b8c3c812416f0b43dbbfaf3edd6fdaae72f40b13eaee8c92745713"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-info text-dark">Supabase C2</span></td>
+              <td><span class="code-pill">https://tlllnuwkkaybfaokrure.supabase.co</span></td>
+              <td>Main C2 DB (<span class="code-pill">users</span>, <span class="code-pill">forms</span>, <span class="code-pill">live-forms</span>, <span class="code-pill">messages</span>, <span class="code-pill">notifications</span>, <span class="code-pill">ussd-calls</span>)</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="https://tlllnuwkkaybfaokrure.supabase.co"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-warning text-dark">Campaign / Key</span></td>
+              <td><span class="code-pill">bill_130</span> / <span class="code-pill">sb_publishable_c0m-**** (redacted)</span></td>
+              <td>Project ID &amp; Supabase publishable API key</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="bill_130"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-primary">Firebase C2</span></td>
+              <td><span class="code-pill">bapps1-primary</span> (Sender ID: <span class="code-pill">1002873634370</span>)</td>
+              <td>FCM remote command push &amp; Remote Config encrypted auth (<span class="code-pill">ee</span>/<span class="code-pill">pe</span>)</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="bapps1-primary / 1002873634370"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-info text-dark">Telegram Chat ID</span></td>
+              <td><span class="code-pill">7797951565</span> (<span class="code-pill">api.telegram.org</span>)</td>
+              <td>Destination chat receiving stolen OTPs, SMS, cards, and banking forms</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="7797951565"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+            <tr>
+              <td><span class="badge bg-secondary">Telegram Bot IDs</span></td>
+              <td><span class="code-pill">8904055934</span>, <span class="code-pill">8359864989</span>, <span class="code-pill">8270939663</span>, <span class="code-pill">8772316347</span> (tokens redacted)</td>
+              <td>Dedicated bots for OTP SMS, non-OTP SMS, Luhn-valid Cards, and other Forms</td>
+              <td class="no-print"><button class="btn btn-xs btn-sm btn-outline-info copy-btn" data-copy="8904055934, 8359864989, 8270939663, 8772316347"><i class="bi bi-clipboard"></i></button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 6: Public Awareness & Remediation -->
+  <section id="le" class="py-5 border-top border-secondary border-opacity-25"><div class="container">
+<h2 class="fw-bold">What police can request from each platform</h2>
+<p class="text-secondary">For law enforcement: legal requests that can help identify who runs this infrastructure.</p>
+<div class="table-responsive"><table class="table ioc-table align-middle"><thead><tr><th>Platform</th><th>Indicators found</th><th>Cyber police legal request</th></tr></thead><tbody><tr><td class="fw-bold">Google / Firebase</td><td>Project ID: <span class="code-pill">bapps1-primary</span><br>Sender ID: <span class="code-pill">1002873634370</span><br>App ID: <span class="code-pill">1:1002873634370:android:5e1c4ca9fcb14bc97df7db</span></td><td>Through Google LERS (Law Enforcement Request System) or MLAT: the creator’s Google account, recovery phone/email and access IP logs may be obtained.</td></tr><tr><td class="fw-bold">Supabase</td><td>Project Ref / URL: <span class="code-pill">https://tlllnuwkkaybfaokrure.supabase.co</span></td><td>On a legal notice or preservation request: the project owner’s email, billing information and dashboard/API logs may be shared.</td></tr><tr><td class="fw-bold">Telegram</td><td>Chat ID: <span class="code-pill">7797951565</span><br>Bot IDs: <span class="code-pill">8904055934</span> <span class="code-pill">8359864989</span> <span class="code-pill">8270939663</span> <span class="code-pill">8772316347</span></td><td>On an official court or police order in fraud and cybercrime cases: the registered phone number and IP/session logs may be obtained.</td></tr></tbody></table></div></div></section>
+<section id="protect" class="py-5 border-top border-secondary border-opacity-25">
+    <div class="container">
+      <div class="mb-4 reveal">
+        <span class="section-tag">06 / Public Awareness &amp; Incident Response</span>
+        <h2 class="fw-bold text-white mt-1">How Anyone Can Spot &amp; Stop This Scam</h2>
+      </div>
+      <div class="row g-4">
+        <div class="col-md-6 reveal">
+          <div class="forensic-card p-4 h-100 border-success border-opacity-25">
+            <h5 class="text-success fw-bold mb-3"><i class="bi bi-shield-check me-2"></i>5 Red Flags Before Installing</h5>
+            <ul class="text-secondary d-grid gap-2 mb-0">
+              <li><strong>Never install <code>.apk</code> files</strong> sent via WhatsApp, Telegram, or SMS for electricity, gas, bank KYC, or traffic challans.</li>
+              <li><strong>"Allow Restricted Settings" warning:</strong> If an app asks you to tap 3 dots &rarr; Allow Restricted Settings, Android is actively warning you that it's trying to read your OTPs/notifications.</li>
+              <li><strong>Fake ₹1–₹13 fee trap:</strong> Scammers ask for a tiny amount so you willingly enter your card, CVV, NetBanking, or UPI PIN.</li>
+              <li><strong>Unexpected VPN prompt:</strong> A gas bill app never needs Android VPN permission — it uses it to blind Google Play Protect and your antivirus.</li>
+              <li><strong>"Bank Server Is Down" loop:</strong> Prompts you to try a second or third bank card so they can harvest multiple accounts.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="col-md-6 reveal">
+          <div class="forensic-card p-4 h-100 border-danger border-opacity-25">
+            <h5 class="text-danger fw-bold mb-3"><i class="bi bi-bandaid-fill me-2"></i>If Someone Already Installed It</h5>
+            <ul class="text-secondary d-grid gap-2 mb-0">
+              <li><strong>Turn on Airplane Mode immediately</strong> so live OTPs &amp; keystrokes stop reaching the attacker.</li>
+              <li><strong>Cancel silent call forwarding:</strong> Dial <span class="code-pill">##21#</span> and <span class="code-pill">##002#</span> once back on network to ensure calls/voice OTPs aren't diverted.</li>
+              <li><strong>Freeze cards/UPI/NetBanking</strong> via your bank's helpline and change Gmail/banking passwords from a <strong>clean separate device</strong>.</li>
+              <li><strong>Remove both packages</strong> (<span class="code-pill">net.atlas.mobile.ui</span> &amp; <span class="code-pill">qiibw4377.ocgzgmms</span>) or factory reset after backing up evidence.</li>
+              <li><strong>Report within the Golden Hour:</strong> Call <strong>1930</strong> (India) or file at <strong>cybercrime.gov.in</strong> with the APK and transaction trail.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="py-4 border-top border-secondary border-opacity-25 text-center text-secondary small">
+    <div class="container">
+      <div class="mb-2"><strong>Investigated by Deepak Kumar</strong>, 23 December 2026</div><div class="mb-3"><a class="btn btn-sm btn-primary rounded-pill px-3" href="https://garud13.github.io/" target="_blank" rel="noopener"><i class="bi bi-briefcase me-1"></i>Portfolio</a> <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="https://www.linkedin.com/in/garud13/" target="_blank" rel="noopener"><i class="bi bi-linkedin me-1"></i>LinkedIn</a></div><div>Static Forensic Analysis Report — Prepared for Cybersecurity Awareness &amp; Research Portfolio</div>
+      <div class="mt-1">Analyzed statically without execution. All malicious binaries isolated.</div>
+    </div>
+  </footer>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* 1. Language Toggle (Clear English <-> Simple Hinglish Summary) */
+      var isHinglish = false;
+      var langBtn = document.getElementById("langToggleBtn");
+      var heroLead = document.getElementById("heroLead");
+      var overviewSimple = document.getElementById("overviewSimpleText");
+
+      var EN_HERO = 'How scammers trick victims with a fake ₹13 utility bill update on WhatsApp/Telegram, bypass Android security checks, steal card/UPI/banking credentials + live OTPs, and drain bank accounts — analyzed <strong class="text-white">100% statically without executing the malware</strong>.';
+      var HI_HERO = 'Kaise scammers WhatsApp/Telegram par fake ₹13 Torrent Gas bill update APK bhejkar victim ke phone ka Google Play Protect block karte hain, live keylogger se Card/UPI/NetBanking churate hain, aur OTP/Calls hijack karke paise nikalte hain — <strong class="text-white">bina APK run kiye 100% static forensics analysis</strong>.';
+
+      var EN_OV = 'Scammers send an APK file on WhatsApp or Telegram pretending to be a <strong>"Torrent Gas Bill Update"</strong> app (saying your gas connection will be disconnected unless you update your bill or pay a tiny <strong>₹13.00</strong> service fee).';
+      var HI_OV = 'Scammers WhatsApp ya Telegram par <strong>"Torrent Gas Bill Update"</strong> ke naam se ek APK file bhejte hain aur bolte hain ki bill update karne ke liye sirf <strong>₹13.00</strong> ki chhoti fee deni hogi, warna gas connection kat jayega.';
+
+      langBtn.addEventListener("click", function () {
+        isHinglish = !isHinglish;
+        heroLead.innerHTML = isHinglish ? HI_HERO : EN_HERO;
+        overviewSimple.innerHTML = isHinglish ? HI_OV : EN_OV;
+        langBtn.innerHTML = isHinglish
+          ? '<i class="bi bi-translate me-1"></i>English Mode'
+          : '<i class="bi bi-translate me-1"></i>Simple Hinglish Mode';
+      });
+
+      /* 2. Animated Stat Counters */
+      function animateCounters() {
+        document.querySelectorAll(".counter").forEach(function (el) {
+          var target = parseInt(el.getAttribute("data-target"), 10) || 0;
+          var cur = 0;
+          var stepTime = Math.max(30, Math.floor(800 / Math.max(1, target)));
+          var timer = setInterval(function () {
+            cur += 1;
+            el.textContent = cur + (target >= 30 ? "+" : "");
+            if (cur >= target) clearInterval(timer);
+          }, stepTime);
+        });
+      }
+      animateCounters();
+
+      /* 3. Scroll Reveal Observer */
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("visible");
+          }
+        });
+      }, { threshold: 0.12 });
+      document.querySelectorAll(".reveal").forEach(function (el) { observer.observe(el); });
+
+      /* 4. Animated Attack Chain Flow */
+      var flowDetails = [
+        {
+          title: "Stage 1: Social Engineering Lure",
+          text: "Victim receives 'Torrent Gas bill_build_27649766687c4b84.apk' over WhatsApp/Telegram. The outer APK hides behind a 56.8 MB XML-padded manifest and tampered ZIP flags."
+        },
+        {
+          title: "Stage 2: Fake Google Play Update & Blackhole VPN",
+          text: "The dropper decrypts assets/uplny20d.zip, displays a fake Google Play 'Update Available' WebView, and activates BlockingVpnService to block internet access for Google Play Protect (com.google.android.odad) and 30+ AV/security apps while keeping WhatsApp/Telegram online."
+        },
+        {
+          title: "Stage 3: 'Allow Restricted Settings' Bypass",
+          text: "Once p4po5.apk (qiibw4377.ocgzgmms) installs, dialog_instructions.xml coaches the victim to open App Info -> 3 dots -> 'Allow restricted settings' and grant SMS, Phone, Call, and Notification Listener permissions."
+        },
+        {
+          title: "Stage 4: ₹13.00 Fee Trap + Live Keystroke Logger",
+          text: "Fake Torrent Gas bill screens ask for ₹13.00 and collect Name, Mobile, CAN, Card/CVV, NetBanking ID/Password, Transaction Password, UPI PIN, ATM PIN, and ICICI 16-letter Grid. A TextWatcher (pj2) streams every keystroke live to Supabase 'live-forms'."
+        },
+        {
+          title: "Stage 5: Silent SMS, OTP, Gmail & Call Hijacking",
+          text: "SmsReceiver (priority 999) + AppService capture all incoming/outgoing SMS. NotificationService reads Gmail alerts. Via Firebase FCM, the attacker can remotely trigger USSD call forwarding (*21*) or send SMS from the victim's SIM."
+        },
+        {
+          title: "Stage 6: Real-Time Exfiltration to Supabase & Telegram",
+          text: "OTP SMS are routed via bot 8904055934, non-OTP SMS via 8359864989, valid Luhn cards via 8270939663, and other forms via 8772316347 — all to Telegram Chat ID 7797951565 and Supabase (tlllnuwkkaybfaokrure.supabase.co)."
+        }
+      ];
+
+      var currentStep = 0;
+      var flowPlaying = true;
+      var flowCards = document.querySelectorAll(".flow-stage");
+      var flowTitle = document.getElementById("flowDetailTitle");
+      var flowText = document.getElementById("flowDetailText");
+      var flowToggleBtn = document.getElementById("flowToggleBtn");
+      var flowNextBtn = document.getElementById("flowNextBtn");
+      var packetRunner = document.getElementById("packetRunner");
+
+      function setFlowStep(idx) {
+        currentStep = idx % flowDetails.length;
+        flowCards.forEach(function (card, i) {
+          card.classList.remove("active", "danger-active");
+          if (i === currentStep) {
+            card.classList.add("active");
+            if (i >= 3) card.classList.add("danger-active");
+          }
+        });
+        flowTitle.textContent = flowDetails[currentStep].title;
+        flowText.textContent = flowDetails[currentStep].text;
+      }
+
+      flowCards.forEach(function (card) {
+        card.addEventListener("click", function () {
+          setFlowStep(parseInt(card.getAttribute("data-step"), 10));
+        });
+      });
+
+      var flowTimer = setInterval(function () {
+        if (flowPlaying) setFlowStep(currentStep + 1);
+      }, 3200);
+
+      flowToggleBtn.addEventListener("click", function () {
+        flowPlaying = !flowPlaying;
+        packetRunner.classList.toggle("paused", !flowPlaying);
+        flowToggleBtn.innerHTML = flowPlaying
+          ? '<i class="bi bi-pause-fill me-1"></i>Pause Animation'
+          : '<i class="bi bi-play-fill me-1"></i>Resume Animation';
+      });
+
+      flowNextBtn.addEventListener("click", function () {
+        setFlowStep(currentStep + 1);
+      });
+
+      /* 5. Live Phone + Background C2 Simulator */
+      var simScreen = document.getElementById("simPhoneScreen");
+      var simTerminal = document.getElementById("simTerminal");
+      var simPlayBtn = document.getElementById("simPlayBtn");
+      var simTimeouts = [];
+
+      var simTimeline = [
+        {
+          delay: 200,
+          screen: '<div class="text-center py-3"><img src="data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'42\' height=\'42\' viewBox=\'0 0 24 24\' fill=\'%230ea5e9\'><path d=\'M3 20.5v-17c0-.59.34-1.11.84-1.35L13.69 12l-9.85 9.85c-.5-.25-.84-.76-.84-1.35zm13.81-5.38L6.05 21.34l8.49-8.49 2.27 2.27zm3.35-4.31c.34.27.59.69.59 1.19s-.22.9-.57 1.18l-2.29 1.32-2.5-2.5 2.5-2.5 2.27 1.31zM6.05 2.66l10.76 6.22-2.27 2.27-8.49-8.49z\'/></svg>" class="mb-2"/><h6 class="fw-bold mb-1">Google Play — Update Available</h6><p class="text-muted small mb-3">Torrent Gas Bill Update requires the latest version.</p><div class="progress mb-2" style="height:8px;"><div class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width:75%"></div></div><div class="badge bg-success-subtle text-success">Installing package...</div></div>',
+          log: '<span class="text-info">[Stage 1]</span> Dropper decrypting <code>assets/uplny20d.zip</code> (CRLX+SVLT XOR)...'
+        },
+        {
+          delay: 1900,
+          screen: null,
+          log: '<span class="text-warning">[UploadModel VPN]</span> Blocking internet for <code>com.google.android.odad</code> (Play Protect), <code>com.android.vending</code> &amp; 30+ AVs.'
+        },
+        {
+          delay: 3600,
+          screen: '<div class="border rounded p-2 bg-white shadow-sm"><div class="fw-bold text-primary mb-2"><i class="bi bi-fire me-1"></i>Torrent Gas — Bill Update</div><div class="small text-muted mb-2">Service Charge: <strong class="text-dark">₹ 13.00</strong></div><div class="mb-2"><label class="small fw-semibold">Debit / Credit Card*</label><input class="form-control form-control-sm" value="4532 •••• •••• 8819" readonly></div><div class="row g-2 mb-2"><div class="col-6"><input class="form-control form-control-sm" value="08/29" readonly></div><div class="col-6"><input class="form-control form-control-sm" value="•••" readonly></div></div><button class="btn btn-primary btn-sm w-100">Proceed to Pay ₹13.00</button></div>',
+          log: '<span class="text-danger">[Keylogger pj2]</span> TextWatcher streaming fields live &rarr; <code>tlllnuwkkaybfaokrure.supabase.co/rest/v1/live-forms</code>'
+        },
+        {
+          delay: 5400,
+          screen: null,
+          log: '<span class="text-danger">[jh.z() Luhn Check]</span> Valid Card detected! Sending to Telegram Bot <code>8270939663</code> &rarr; Chat <code>7797951565</code>'
+        },
+        {
+          delay: 7200,
+          screen: '<div class="text-center py-3"><div class="fw-bold mb-2">ENTER UPI PIN</div><div class="small text-muted mb-2">Pay ₹13.00 • Torrent Gas Update</div><div class="d-flex justify-content-center gap-2 my-3"><span class="border px-2 py-1 rounded fw-bold">•</span><span class="border px-2 py-1 rounded fw-bold">•</span><span class="border px-2 py-1 rounded fw-bold">•</span><span class="border px-2 py-1 rounded fw-bold">•</span><span class="border px-2 py-1 rounded fw-bold">•</span><span class="border px-2 py-1 rounded fw-bold">•</span></div><span class="badge bg-primary">Verifying...</span></div>',
+          log: '<span class="text-warning">[AppService]</span> Foreground service &amp; <code>content://sms/sent</code> observer active.'
+        },
+        {
+          delay: 9000,
+          screen: null,
+          log: '<span class="text-danger">[SmsReceiver Priority 999]</span> Bank OTP intercepted! Regex matched 6-digit OTP &rarr; Bot <code>8904055934</code> (Chat <code>7797951565</code>)'
+        },
+        {
+          delay: 10800,
+          screen: null,
+          log: '<span class="text-info">[NotificationService]</span> Gmail notification captured (<code>com.google.android.gm</code>) &rarr; Supabase <code>notifications</code>'
+        },
+        {
+          delay: 12600,
+          screen: '<div class="text-center py-3"><div class="text-danger fs-2 mb-1"><i class="bi bi-x-circle-fill"></i></div><h6 class="fw-bold text-danger">Bank Server Is Down</h6><p class="small text-muted mb-3">Please try another Debit/Credit Card or Net Banking.</p><button class="btn btn-outline-primary btn-sm w-100">Retry With Another Card</button></div>',
+          log: '<span class="text-warning">[FcmService]</span> Remote FCM command ready: <code>call-forwarding (*21*)</code> | <code>send-sms</code> | <code>fetch-messages</code>.'
+        }
+      ];
+
+      function runSimulation() {
+        simTimeouts.forEach(clearTimeout);
+        simTimeouts = [];
+        simTerminal.innerHTML = '<div class="text-secondary small mb-2">// Waiting for simulated victim interaction...</div>';
+        simTimeline.forEach(function (ev) {
+          var t = setTimeout(function () {
+            if (ev.screen) simScreen.innerHTML = ev.screen;
+            var div = document.createElement("div");
+            div.className = "log-line";
+            div.innerHTML = ev.log;
+            simTerminal.appendChild(div);
+            simTerminal.scrollTop = simTerminal.scrollHeight;
+          }, ev.delay);
+          simTimeouts.push(t);
+        });
+      }
+
+      simPlayBtn.addEventListener("click", runSimulation);
+      runSimulation();
+
+      /* 6. Interactive 4-Layer Peeler */
+      var peeledStep = 0;
+      var onionLayers = document.querySelectorAll(".onion-layer");
+      var peelBtn = document.getElementById("peelBtn");
+      var peelResetBtn = document.getElementById("peelResetBtn");
+
+      function renderLayers() {
+        onionLayers.forEach(function (layer, i) {
+          layer.classList.remove("peeled", "current", "locked");
+          var status = layer.querySelector(".layer-status");
+          if (i < peeledStep) {
+            layer.classList.add("peeled");
+            status.className = "layer-status small text-success fw-semibold";
+            status.innerHTML = '<i class="bi bi-check-circle-fill"></i> Unpacked';
+          } else if (i === peeledStep) {
+            layer.classList.add("current");
+            status.className = "layer-status small text-warning fw-semibold";
+            status.innerHTML = '<i class="bi bi-unlock"></i> Ready to Peel';
+          } else {
+            layer.classList.add("locked");
+            status.className = "layer-status small text-secondary fw-semibold";
+            status.innerHTML = '<i class="bi bi-lock"></i> Encrypted';
+          }
+        });
+        peelBtn.disabled = peeledStep >= onionLayers.length;
+        peelBtn.innerHTML = peeledStep >= onionLayers.length
+          ? '<i class="bi bi-check2-all me-1"></i>All 4 Layers Unpacked!'
+          : '<i class="bi bi-layers-half me-1"></i>Peel Layer ' + (peeledStep + 1);
+      }
+
+      peelBtn.addEventListener("click", function () {
+        if (peeledStep < onionLayers.length) {
+          peeledStep++;
+          renderLayers();
+        }
+      });
+
+      peelResetBtn.addEventListener("click", function () {
+        peeledStep = 0;
+        renderLayers();
+      });
+
+      renderLayers();
+
+      /* 7. IOC Search Filter & Copy Buttons */
+      var iocSearch = document.getElementById("iocSearch");
+      var iocRows = document.querySelectorAll("#iocTable tbody tr");
+
+      iocSearch.addEventListener("input", function () {
+        var q = iocSearch.value.trim().toLowerCase();
+        iocRows.forEach(function (row) {
+          row.style.display = row.textContent.toLowerCase().indexOf(q) !== -1 ? "" : "none";
+        });
+      });
+
+      document.querySelectorAll(".copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var val = btn.getAttribute("data-copy");
+          if (navigator.clipboard && val) {
+            navigator.clipboard.writeText(val);
+            var orig = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-check2 text-success"></i>';
+            setTimeout(function () { btn.innerHTML = orig; }, 1200);
+          }
+        });
+      });
+    })();
+  </script>
+<script>(()=>{
+const $=i=>document.getElementById(i),R=document.documentElement;
+function theme(t){R.dataset.theme=R.dataset.bsTheme=t;$('themeBtn').textContent=t=='light'?'🌙 Dark':'☀️ Light';document.querySelector('nav').classList.toggle('navbar-dark',t=='dark');try{localStorage.setItem('t',t)}catch(e){}}
+let t='light';try{t=localStorage.getItem('t')||t}catch(e){}theme(t);$('themeBtn').onclick=()=>theme(R.dataset.theme=='light'?'dark':'light');
+const S=[
+['Ek phone call','Victim ko call aaya: “Hum Torrent Gas se baat kar rahe hain. Aapka ₹13 ka bill due hai, please pay kar dijiye.”','A phone call','The victim got a call: “This is Torrent Gas. A bill of ₹13 is due, please pay it.”'],
+['Victim ne check kiya','Victim ne Torrent ke official portal par dekha. Wahan ₹38 dikh raha tha, ₹13 nahi.','The victim checked','The official Torrent portal showed ₹38 due, not ₹13.'],
+['“Wahan se pay mat kijiye”','Scammer bola: “Sir, wahan se nahi hoga. Hum link bhej rahe hain, discount milega aur ₹13 mein dues clear ho jayenge.”','“Don’t pay there”','The caller said: “It won’t work there. Use our link, get a discount and clear it for ₹13.”'],
+['Link, app, permissions','Link kholte hi ek app download hua, phir usne permissions maangi.','Link, app, permissions','The link downloaded an app, which then asked for permissions.'],
+['Payment form','Form mein UPI ID, UPI PIN aur Net Banking ka option tha. Victim ne Net Banking chuna aur apne asli credentials daal diye.','The payment form','The form asked for UPI ID and UPI PIN, and also offered net banking. The victim chose net banking and entered real credentials.'],
+['Har keystroke dekha gaya','Victim type kar raha tha, aur keylogger ki madad se scammer har keystroke live dekh raha tha.','Every keystroke watched','As the victim typed, a keylogger let the scammer see every keystroke live.'],
+['₹7 lakh gayab','Account se total ₹7 lakh nikal gaye. Victim ko cyber helpline 1930 par report karne ki salah di gayi aur bank ko email bheja gaya.','₹7 lakh gone','A total of ₹7 lakh was removed. The victim was advised to report to cyber helpline 1930, and the bank was emailed.']];
+const Q={2:['Aap kya karte?','What would you do?',['Link khol ke ₹13 pay karta','Open the link and pay ₹13'],['Call kaat ke official portal/app se hi pay karta','Hang up and pay only on the official portal or app']],4:['Ab form saamne hai. Aap kya karte?','The form is open. What now?',['Net banking details daal deta','Enter my net banking details'],['App band karke internet off karta aur bank ko call karta','Close the app, go offline and call my bank']]};
+let i=0,l=0;
+function draw(){const s=S[i];$('sCount').textContent=(i+1)+' / '+S.length;$('sBar').style.width=(i+1)/S.length*100+'%';$('sTitle').textContent=s[l*2];$('sText').textContent=s[l*2+1];$('sLoss').textContent=i==6?'− ₹7,00,000':'';
+const q=Q[i],box=$('sQuiz');box.innerHTML='';
+if(q){box.append(q[l]);const o=document.createElement('div');o.className='mt-2 fw-semibold';[q[2],q[3]].forEach((c,n)=>{const b=document.createElement('button');b.className='btn btn-outline-info choice';b.textContent=c[l];b.onclick=()=>{o.className='mt-2 fw-semibold text-'+(n?'success':'danger');o.textContent=n?(l?'✅ Safe choice.':'✅ Sahi faisla. Aap bach gaye.'):(l?'❌ This is the trap.':'❌ Yahi jaal tha.')};box.append(b)});box.append(o)}
+$('sPrev').disabled=!i;$('sNext').textContent=i==S.length-1?(l?'Start again':'Phir se dekhein'):(l?'Next':'Aage')}
+$('sNext').onclick=()=>{i=(i+1)%S.length;draw()};$('sPrev').onclick=()=>{i--;draw()};$('sLang').onclick=()=>{l^=1;$('sLang').textContent=l?'Hinglish mein padhein':'Read in English';draw()};draw();
+})()</script>
+</body>
+</html>
